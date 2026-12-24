@@ -82,9 +82,11 @@ import org.signal.core.util.eventbus.ThreadMode;
 import org.signal.core.util.logging.Log;
 import org.signal.ringrtc.CallLinkRootKey;
 import org.thoughtcrime.securesms.BindableConversationItem;
+import org.thoughtcrime.securesms.BuildConfig;
 import org.thoughtcrime.securesms.R;
 import org.thoughtcrime.securesms.attachments.Attachment;
 import org.thoughtcrime.securesms.attachments.DatabaseAttachment;
+import org.thoughtcrime.securesms.audio.transcription.VoiceNoteTranscript;
 import org.thoughtcrime.securesms.badges.BadgeImageView;
 import org.thoughtcrime.securesms.badges.gifts.GiftMessageView;
 import org.thoughtcrime.securesms.badges.gifts.OpenableGift;
@@ -246,6 +248,7 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
   private final @NonNull List<Outliner>                          outliners     = new ArrayList<>(2);
   private                LiveRecipient                           conversationRecipient;
   private                NullableStub<ConversationItemThumbnail> mediaThumbnailStub;
+  private @Nullable      VoiceNoteTranscript                    transcript;
   private                Stub<AudioView>                         audioViewStub;
   private                Stub<DocumentView>                      documentViewStub;
   private                Stub<SharedContactView>                 sharedContactStub;
@@ -408,7 +411,7 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
                    @NonNull Colorizer colorizer,
                    @NonNull ConversationItemDisplayMode displayMode)
   {
-    unbind();
+    removeObservers();
 
     lastYDownRelativeToThis = 0;
 
@@ -450,6 +453,19 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
     }
     setBodyText(messageRecord, searchQuery, isMessageRequestAccepted, hasWallpaper);
     setBubbleState(messageRecord, messageRecord.getFromRecipient(), hasWallpaper, colorizer);
+    if (BuildConfig.LOCAL_VOICE_NOTES) {
+      boolean canTranscribe = isMessageRequestAccepted &&
+                              displayMode == ConversationItemDisplayMode.Standard.INSTANCE &&
+                              MessageRecordUtil.hasVoiceNote(messageRecord) &&
+                              !messageRecord.isViewOnce() &&
+                              !messageRecord.isRemoteDelete();
+      if (canTranscribe && transcript == null && audioViewStub.resolved()) {
+        transcript = new VoiceNoteTranscript(audioViewStub.get().findViewById(R.id.voice_note_transcript_stub));
+      }
+      if (transcript != null) {
+        transcript.bind(canTranscribe ? messageRecord : null, bodyText.getCurrentTextColor());
+      }
+    }
     setInteractionState(conversationMessage, pulse);
     setStatusIcons(messageRecord, hasWallpaper);
     setContactPhoto(author.get());
@@ -845,6 +861,11 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
 
   @Override
   public void unbind() {
+    if (transcript != null) transcript.collapse();
+    removeObservers();
+  }
+
+  private void removeObservers() {
     isBound = false;
 
     if (author != null) {

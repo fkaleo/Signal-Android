@@ -62,6 +62,17 @@ val localProperties: Properties? = if (localPropertiesFile.exists()) {
 val quickstartCredentialsDir: String? = localProperties?.getProperty("quickstart.credentials.dir")
 val benchmarkBackupFile: String? = localProperties?.getProperty("benchmark.backup.file")
 
+val localVoiceNotes = providers.gradleProperty("localVoiceNotes").isPresent
+if (localVoiceNotes) {
+  val buildTinyAsr = tasks.register<Exec>("buildTinyAsr") {
+    inputs.files("tinyasr/bridge.c", "tinyasr/build.sh")
+    outputs.file(layout.buildDirectory.file("tinyasr/jniLibs/arm64-v8a/libsignal_tinyasr.so"))
+    outputs.file(layout.buildDirectory.file("tinyasr/assets/tinyasr-GPL-3.0.txt"))
+    commandLine("bash", "tinyasr/build.sh")
+  }
+  tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(buildTinyAsr) }
+}
+
 val isInstrumentationTestRun = gradle.startParameter.taskNames.any { taskName ->
   val lower = taskName.lowercase()
   lower.contains("androidtest") || lower.contains("connectedcheck")
@@ -173,7 +184,7 @@ android {
 
   android.bundle.language.enableSplit = languageSplits
 
-  debugKeystorePropertiesProvider.get().takeIf { it.isNotEmpty() }?.let { properties ->
+  debugKeystorePropertiesProvider.get().takeIf { !localVoiceNotes && it.isNotEmpty() }?.let { properties ->
     signingConfigs.getByName("debug").apply {
       storeFile = file("${project.rootDir}/${properties.getProperty("storeFile")}")
       storePassword = properties.getProperty("storePassword")
@@ -255,6 +266,7 @@ android {
     }
     versionCode = (canonicalVersionCode * maxHotfixVersions) + possibleHotfixVersions[currentHotfixVersion]
     versionName = canonicalVersionName
+    buildConfigField("boolean", "LOCAL_VOICE_NOTES", "false")
 
     if (isInstrumentationTestRun) {
       applicationIdSuffix = ".test_run"
@@ -321,13 +333,13 @@ android {
     buildConfigField("boolean", "LINK_DEVICE_UX_ENABLED", "false")
 
     ndk {
-      abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+      abiFilters += if (localVoiceNotes) listOf("arm64-v8a") else listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
     }
     resourceConfigurations += listOf()
 
     splits {
       abi {
-        isEnable = !project.hasProperty("generateBaselineProfile")
+        isEnable = !localVoiceNotes && !project.hasProperty("generateBaselineProfile")
         reset()
         include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
         isUniversalApk = true
@@ -344,6 +356,11 @@ android {
 
   buildTypes {
     getByName("debug") {
+      if (localVoiceNotes) {
+        applicationIdSuffix = ".voicenotes"
+        versionNameSuffix = "-voice-test"
+        buildConfigField("boolean", "LOCAL_VOICE_NOTES", "true")
+      }
       if (debugKeystorePropertiesProvider.orNull != null) {
         signingConfig = signingConfigs["debug"]
       }
@@ -542,6 +559,15 @@ android {
   }
 
   sourceSets {
+    if (localVoiceNotes) {
+      maybeCreate("playProdDebug").manifest.srcFile("tinyasr/AndroidManifest.xml")
+      getByName("androidTest").assets.directories += rootProject.file("local/voice-test").absolutePath
+      getByName("debug") {
+        res.directories += "tinyasr/res"
+        assets.directories += listOf("tinyasr/assets", "build/tinyasr/assets")
+        jniLibs.directories += "build/tinyasr/jniLibs"
+      }
+    }
     getByName("mocked") {
       java.directories += "$projectDir/src/benchmarkShared/java"
       manifest.srcFile("$projectDir/src/benchmarkShared/AndroidManifest.xml")
@@ -556,7 +582,7 @@ android {
 
 androidComponents {
   beforeVariants { variant ->
-    variant.enable = variant.name in selectableVariants
+    variant.enable = if (localVoiceNotes) variant.name == "playProdDebug" else variant.name in selectableVariants
     if (variant.enable) {
       (variant as? com.android.build.api.variant.HasUnitTestBuilder)?.enableUnitTest = true
     }
