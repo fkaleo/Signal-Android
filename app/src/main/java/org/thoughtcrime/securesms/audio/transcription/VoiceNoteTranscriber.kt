@@ -67,7 +67,7 @@ internal class VoiceNoteTranscriber(
         val vad = store.read(SpeechModel.vad)
         val language = checkNotNull(engine.detect(store.read(SpeechModel.detector), vad, pcm))
         if (language.isEmpty() || language == "nospeech") throw NoSpeech()
-        val pack = SpeechModel.forLanguage(language) ?: throw Unsupported()
+        val pack = SpeechModel.forLanguage(language, store::installed) ?: throw Unsupported()
         checkCurrent()
         prepare(listOf(pack), language)
         checkCurrent()

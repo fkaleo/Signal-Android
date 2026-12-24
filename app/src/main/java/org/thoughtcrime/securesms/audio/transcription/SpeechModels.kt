@@ -62,9 +62,10 @@ internal class SpeechModel private constructor(val file: String, val bytes: Long
       SpeechModel("en-km.tzf.gz", 30127841, "3c967ecf85208ef859f8610084df306b844f01a82f072aeda1413f960774d590")
     )
 
-    fun forLanguage(code: String): SpeechModel? {
+    fun forLanguage(code: String, installed: (SpeechModel) -> Boolean = { false }): SpeechModel? {
       val language = code.substringBefore('-')
-      return packs.firstOrNull { language in it.file.substringBefore('.').split('-') }
+      val candidates = packs.filter { language in it.file.substringBefore('.').split('-') }
+      return candidates.firstOrNull(installed) ?: candidates.firstOrNull()
     }
   }
 }
@@ -85,6 +86,8 @@ internal class SpeechModels(private val directory: File, private val job: Job) {
         .build()
     }
   }
+
+  fun installed(model: SpeechModel): Boolean = File(directory, model.sha256).length() == model.bytes
 
   fun cached(model: SpeechModel): Boolean {
     return verified(File(directory, model.sha256), model)

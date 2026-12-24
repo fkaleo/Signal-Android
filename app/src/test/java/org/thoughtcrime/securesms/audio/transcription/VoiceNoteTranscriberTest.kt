@@ -47,6 +47,9 @@ class VoiceNoteTranscriberTest {
   fun `language selection reuses shared packs and never interpolates untrusted codes`() {
     assertEquals("en-es-it-pt.tzf.gz", SpeechModel.forLanguage("en")?.file)
     assertSame(SpeechModel.forLanguage("en"), SpeechModel.forLanguage("es"))
+    val russian = SpeechModel.forLanguage("ru")
+    assertSame(russian, SpeechModel.forLanguage("en") { it == russian })
+    assertEquals("fr-de.tzf.gz", SpeechModel.forLanguage("fr") { it == russian }?.file)
     assertEquals("fr-de.tzf.gz", SpeechModel.forLanguage("fr")?.file)
     assertSame(SpeechModel.forLanguage("fr"), SpeechModel.forLanguage("de"))
     assertEquals(null, SpeechModel.forLanguage("../en"))
