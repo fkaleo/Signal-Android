@@ -32,6 +32,22 @@
     <string name="save">Save</string>
     <string name="note_to_self">Note to Self</string>
 
+    <!-- VoiceNoteTranscript -->
+    <string name="VoiceNoteTranscript__transcribe">Transcribe</string>
+    <string name="VoiceNoteTranscript__hide">Hide transcript</string>
+    <string name="VoiceNoteTranscript__processing">Transcribing on this device…</string>
+    <string name="VoiceNoteTranscript__progress">Transcribing… %1$d%%</string>
+    <string name="VoiceNoteTranscript__downloading">Downloading model… %1$d%%</string>
+    <string name="VoiceNoteTranscript__detector">Download language detection tools (%1$d MB)? Audio and text stay on this device. Hugging Face and its CDN can see your IP address and the files you request.</string>
+    <string name="VoiceNoteTranscript__pack">Download the %1$s language pack (%2$d MB)? Hugging Face and its CDN can see your IP address and the pack requested. Audio and text stay on this device.</string>
+    <string name="VoiceNoteTranscript__failed">Couldn’t transcribe this voice note.</string>
+    <string name="VoiceNoteTranscript__network">Couldn’t download the model. Check your connection and available storage.</string>
+    <string name="VoiceNoteTranscript__no_speech">No speech detected.</string>
+    <string name="VoiceNoteTranscript__unsupported">Couldn’t identify a supported language.</string>
+    <string name="VoiceNoteTranscript__too_long">Only voice notes up to 5 minutes can be transcribed.</string>
+    <string name="VoiceNoteTranscript__close">Close</string>
+    <string name="VoiceNoteTranscript__retry">Retry</string>
+
     <!-- AlbumThumbnailView -->
     <string name="AlbumThumbnailView_plus" translatable="false">\+%d</string>
 
