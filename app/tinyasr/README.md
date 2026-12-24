@@ -17,7 +17,7 @@ Set ANDROID_HOME and JAVA_HOME first. The build uses Bash, curl, tar and shasum.
 ```sh
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
 export RUSTUP_TOOLCHAIN=nightly-2026-09-24
-./gradlew -PlocalVoiceNotes :app:assemblePlayProdDebug
+./gradlew -PlocalVoiceNotes :Signal-Android:assemblePlayProdDebug
 ```
 
 The property limits the build to playProdDebug. Without it there is no
@@ -45,7 +45,7 @@ The experimental internal V2 media renderer is outside this draft.
 ## Tests
 
 ```sh
-./gradlew -PlocalVoiceNotes :app:testPlayProdDebugUnitTest \
+./gradlew -PlocalVoiceNotes :Signal-Android:testPlayProdDebugUnitTest \
   --tests 'org.thoughtcrime.securesms.audio.transcription.*' \
   --tests 'org.thoughtcrime.securesms.audio.AudioWaveFormGeneratorTest'
 ```
@@ -61,7 +61,7 @@ mkdir -p local/voice-test
 curl -fsSL https://raw.githubusercontent.com/ggml-org/whisper.cpp/master/samples/jfk.wav -o local/jfk.wav
 echo '59dfb9a4acb36fe2a2affc14bacbee2920ff435cb13cc314a08c13f66ba7860e  local/jfk.wav' | shasum -a 256 -c - &&
 ffmpeg -i local/jfk.wav -ar 44100 -ac 1 -c:a aac -b:a 64k -f adts local/voice-test/jfk.aac
-./gradlew -PlocalVoiceNotes :app:connectedPlayProdDebugAndroidTest \
+./gradlew -PlocalVoiceNotes :Signal-Android:connectedPlayProdDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=org.thoughtcrime.securesms.conversation.v2.VoiceNoteTranscriptTest
 ```
 

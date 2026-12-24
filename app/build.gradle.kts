@@ -560,11 +560,11 @@ android {
 
   sourceSets {
     if (localVoiceNotes) {
-      getByName("androidTest").assets.srcDir(rootProject.file("local/voice-test"))
+      getByName("androidTest").assets.directories += rootProject.file("local/voice-test").absolutePath
       getByName("debug") {
-        res.srcDir("tinyasr/res")
-        assets.srcDirs("tinyasr/assets", "build/tinyasr/assets")
-        jniLibs.srcDir("build/tinyasr/jniLibs")
+        res.directories += "tinyasr/res"
+        assets.directories += listOf("tinyasr/assets", "build/tinyasr/assets")
+        jniLibs.directories += "build/tinyasr/jniLibs"
       }
     }
     getByName("mocked") {
