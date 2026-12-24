@@ -6,7 +6,9 @@ launcher label is **Signal Voice Test** and its package is
 nonprivate messages. Registering your existing Signal number can deregister
 your primary device. Do not restore or transfer your message history.
 This is a debuggable build. Registration, CAPTCHA routing and push notifications
-may be affected by the different app ID and signing certificate.
+may be affected by the different app ID and signing certificate. This build omits
+the Android account authenticator and contact sync adapter that use Signal's
+official account type. Leave contacts access off and use a test conversation.
 
 ## Build
 

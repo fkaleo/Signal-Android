@@ -12,6 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.signal.core.models.recipients.RecipientId
 import org.thoughtcrime.securesms.attachments.DatabaseAttachment
 import org.thoughtcrime.securesms.database.AttachmentTable
 import org.thoughtcrime.securesms.database.FakeMessageRecords.buildDatabaseAttachment
@@ -50,7 +51,7 @@ class VoiceNoteTest {
   @Test
   fun `protected or unavailable messages are ineligible`() {
     assertNull(VoiceNote.from(buildMediaMmsMessageRecord(mailbox = inbox, slideDeck = deck(), viewOnce = true)))
-    assertNull(VoiceNote.from(buildMediaMmsMessageRecord(mailbox = inbox, slideDeck = deck(), remoteDelete = true)))
+    assertNull(VoiceNote.from(buildMediaMmsMessageRecord(mailbox = inbox, slideDeck = deck(), deletedBy = RecipientId.from(1))))
     assertNull(VoiceNote.from(buildMediaMmsMessageRecord(mailbox = MessageTypes.BASE_INBOX_TYPE, slideDeck = deck())))
     for (type in listOf(MessageTypes.BASE_SENDING_TYPE, MessageTypes.BASE_SENT_FAILED_TYPE)) {
       assertNull(VoiceNote.from(buildMediaMmsMessageRecord(mailbox = type or MessageTypes.SECURE_MESSAGE_BIT, slideDeck = deck())))

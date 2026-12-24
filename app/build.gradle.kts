@@ -560,6 +560,7 @@ android {
 
   sourceSets {
     if (localVoiceNotes) {
+      maybeCreate("playProdDebug").manifest.srcFile("tinyasr/AndroidManifest.xml")
       getByName("androidTest").assets.directories += rootProject.file("local/voice-test").absolutePath
       getByName("debug") {
         res.directories += "tinyasr/res"
