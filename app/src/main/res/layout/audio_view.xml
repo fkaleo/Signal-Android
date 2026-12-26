@@ -59,7 +59,23 @@
                 tools:text="00:30"
                 tools:visibility="visible" />
 
+            <ImageButton
+                android:id="@+id/transcript_toggle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_vertical"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/VoiceNoteTranscript__transcribe"
+                android:src="@drawable/symbol_text_square_24"
+                android:visibility="gone" />
+
         </LinearLayout>
+
+        <ViewStub
+            android:id="@+id/voice_note_transcript_stub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout="@layout/voice_note_transcript" />
 
     </LinearLayout>
 

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:importantForAutofill="noExcludeDescendants"
+    android:importantForContentCapture="noExcludeDescendants"
+    android:layoutDirection="locale"
+    android:orientation="vertical"
+    android:saveEnabled="false">
+
+    <TextView
+        android:id="@+id/transcript_details"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:lineSpacingMultiplier="1.16"
+        android:paddingTop="8dp"
+        android:saveEnabled="false"
+        android:textAppearance="@style/Signal.Text.BodyMedium"
+        android:textDirection="firstStrong"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/transcript_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="6dp"
+        android:importantForAccessibility="no"
+        android:max="100"
+        android:saveEnabled="false"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/transcript_privacy"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:drawablePadding="4dp"
+        android:gravity="start|center_vertical"
+        android:minHeight="48dp"
+        android:singleLine="false"
+        android:text="@string/VoiceNoteTranscript__privacy"
+        android:textAllCaps="false"
+        android:textAppearance="@style/Signal.Text.LabelLarge"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/transcript_disclosure"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:lineSpacingMultiplier="1.16"
+        android:paddingBottom="4dp"
+        android:saveEnabled="false"
+        android:text="@string/VoiceNoteTranscript__disclosure"
+        android:textAppearance="@style/Signal.Text.BodyMedium"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/transcript_action"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:visibility="gone"
+        android:textAllCaps="false"
+        android:textAppearance="@style/Signal.Text.LabelLarge" />
+
+    <Button
+        android:id="@+id/transcript_cancel"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/ConversationActivity_cancel"
+        android:textAllCaps="false"
+        android:textAppearance="@style/Signal.Text.LabelLarge"
+        android:visibility="gone" />
+</LinearLayout>

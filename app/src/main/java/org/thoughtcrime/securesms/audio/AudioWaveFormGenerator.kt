@@ -14,6 +14,7 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.annotation.WorkerThread
 import org.thoughtcrime.securesms.media.DecryptableUriMediaInput
+import org.thoughtcrime.securesms.video.interfaces.MediaInput
 import org.thoughtcrime.securesms.video.videoconverter.utils.MediaCodecCompat
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -47,9 +48,34 @@ object AudioWaveFormGenerator {
   @WorkerThread
   @Throws(IOException::class)
   fun generateWaveForm(context: Context, uri: Uri): AudioFileInfo {
-    DecryptableUriMediaInput.createForUri(context, uri).use { dataSource ->
-      val extractor = dataSource.createExtractor()
+    val accumulator = decode(DecryptableUriMediaInput.createForUri(context, uri)) { duration, format -> BarAccumulator(duration, format) }
+    return AudioFileInfo(accumulator.totalDurationUs, accumulator.toWaveForm())
+  }
 
+  internal interface PcmSink {
+    var pcmFormat: PcmFormat
+    fun accumulate(buffer: ByteBuffer, info: MediaCodec.BufferInfo)
+    val complete: Boolean get() = false
+    fun checkActive() = Unit
+    fun onTimeout() = Unit
+  }
+
+  private inline fun <T> MediaInput.useDecoder(block: (MediaExtractor, (MediaCodec) -> Unit) -> T): T {
+    use {
+      val extractor = createExtractor()
+      var codec: MediaCodec? = null
+      try {
+        return block(extractor) { codec = it }
+      } finally {
+        codec?.release()
+        extractor.release()
+      }
+    }
+  }
+
+  @WorkerThread
+  internal fun <T : PcmSink> decode(source: MediaInput, sink: (Long, PcmFormat) -> T): T {
+    source.useDecoder { extractor, onCodecCreated ->
       if (extractor.trackCount == 0) {
         throw IOException("No audio track")
       }
@@ -88,12 +114,13 @@ object AudioWaveFormGenerator {
         batchedReader = null
       }
 
+      onCodecCreated(codec)
       codec.configure(format, null, null, 0)
       codec.start()
 
       extractor.selectTrack(0)
 
-      val accumulator = BarAccumulator(totalDurationUs, readPcmFormat(format))
+      val accumulator = sink(totalDurationUs, readPcmFormat(format))
       val info = MediaCodec.BufferInfo()
       var extractorDone = false
       var inputEOSQueued = false
@@ -104,6 +131,7 @@ object AudioWaveFormGenerator {
         var fedInput = false
 
         while (!inputEOSQueued) {
+          accumulator.checkActive()
           val inputBufferIndex = codec.dequeueInputBuffer(0)
           if (inputBufferIndex < 0) {
             break
@@ -131,20 +159,21 @@ object AudioWaveFormGenerator {
         var gotOutput = false
         var outputBufferIndex: Int
         do {
+          accumulator.checkActive()
           // Only block when the decoder has nothing new to chew on, otherwise poll so input keeps flowing
           outputBufferIndex = codec.dequeueOutputBuffer(info, if (gotOutput || fedInput) 0 else TIMEOUT_US)
 
           if (outputBufferIndex >= 0) {
             gotOutput = true
 
-            if (info.size > 0) {
-              val buffer = codec.getOutputBuffer(outputBufferIndex)
-              if (buffer != null) {
-                accumulator.accumulate(buffer, info)
+            try {
+              if (info.size > 0) {
+                codec.getOutputBuffer(outputBufferIndex)?.let { accumulator.accumulate(it, info) }
               }
+            } finally {
+              codec.releaseOutputBuffer(outputBufferIndex, false)
             }
-
-            codec.releaseOutputBuffer(outputBufferIndex, false)
+            if (accumulator.complete) return accumulator
 
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
               sawOutputEOS = true
@@ -157,11 +186,8 @@ object AudioWaveFormGenerator {
         idleCounter = if (fedInput || gotOutput) 0 else idleCounter + 1
       }
 
-      codec.stop()
-      codec.release()
-      extractor.release()
-
-      return AudioFileInfo(totalDurationUs, accumulator.toWaveForm())
+      if (!sawOutputEOS) accumulator.onTimeout()
+      return accumulator
     }
   }
 
@@ -254,13 +280,13 @@ object AudioWaveFormGenerator {
    * Samples are accumulated as raw shorts and only scaled down once per bar, keeping the hot loop to integer math.
    */
   @VisibleForTesting
-  internal class BarAccumulator(private val totalDurationUs: Long, var pcmFormat: PcmFormat, private val barCount: Int = BAR_COUNT) {
+  internal class BarAccumulator(val totalDurationUs: Long, override var pcmFormat: PcmFormat, private val barCount: Int = BAR_COUNT) : PcmSink {
 
     private val sumOfSquares = LongArray(barCount)
     private val sampleCounts = LongArray(barCount)
     private var scratch = ShortArray(0)
 
-    fun accumulate(buffer: ByteBuffer, info: MediaCodec.BufferInfo) {
+    override fun accumulate(buffer: ByteBuffer, info: MediaCodec.BufferInfo) {
       val sampleCount = info.size / 2 / pcmFormat.channelCount * pcmFormat.channelCount
 
       if (sampleCount == 0) {
