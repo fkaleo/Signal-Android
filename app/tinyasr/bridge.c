@@ -1,74 +1,74 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include <jni.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "tinyasr.h"
-#include "tinylid.h"
 
 #define JNI(name) Java_org_thoughtcrime_securesms_audio_transcription_TinyAsr_##name
 #define DATA(buffer) (*env)->GetDirectBufferAddress(env, buffer)
 #define SIZE(buffer) (*env)->GetDirectBufferCapacity(env, buffer)
 
-JNIEXPORT jstring JNICALL JNI(detect)(JNIEnv *env, jobject self, jobject lid, jobject vad, jobject pcm) {
-  if (SIZE(lid) <= 0 || SIZE(vad) <= 0 || SIZE(pcm) <= 0) return NULL;
+typedef struct detector detector;
+extern detector *signal_detector_new(const uint8_t *, size_t, const uint8_t *, size_t);
+extern const char *signal_detector_push(detector *, const float *, size_t, bool);
+extern void signal_detector_free(detector *);
+extern const char *signal_file_push(tinyasr_file *, const float *, size_t, bool);
 
-  TinylidModel *model = tinylid_load(DATA(lid), SIZE(lid));
-  if (!model) return NULL;
+typedef struct {
+  detector *lid;
+  tinyasr_models *models;
+  tinyasr_file *file;
+} stream;
 
-  jstring result = NULL;
-  size_t count = SIZE(pcm) / sizeof(float);
-  float *speech = malloc(count * sizeof(float));
-  uint32_t languages = tinylid_num_languages(model);
-  float *scores = calloc(languages, sizeof(float));
-  if (speech && scores && languages && !tinylid_set_vad(model, DATA(vad), SIZE(vad))) {
-    int64_t n = tinylid_speech(model, DATA(pcm), count, speech);
-    if (n == 0) {
-      result = (*env)->NewStringUTF(env, "");
-    } else if (n > 0 && !tinylid_predict(model, speech, n, 16000, 1, scores)) {
-      uint32_t best = 0;
-      for (uint32_t i = 1; i < languages; i++) {
-        if (scores[i] > scores[best]) best = i;
-      }
-      result = (*env)->NewStringUTF(env, tinylid_language(model, best));
-    }
-  }
-  free(scores);
-  free(speech);
-  tinylid_free(model);
-  return result;
+static void release(stream *s) {
+  if (!s) return;
+  signal_detector_free(s->lid);
+  tinyasr_file_free(s->file);
+  tinyasr_free(s->models);
+  free(s);
 }
 
-// Keep ownership entirely within this call. The managed callback can cancel between pieces.
-JNIEXPORT jboolean JNICALL JNI(recognize)(JNIEnv *env, jobject self, jobject pack, jobject vad,
-                                          jobject pcm, jstring language) {
-  if (SIZE(pack) <= 0 || SIZE(vad) <= 0 || SIZE(pcm) <= 0) return JNI_FALSE;
-  jmethodID onWords = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, self), "onWords", "([BF)Z");
-  if (!onWords) return JNI_FALSE;
-
-  tinyasr_models *model = tinyasr_load(DATA(pack), SIZE(pack), DATA(vad), SIZE(vad), NULL, 0);
-  if (!model) return JNI_FALSE;
-  tinyasr_set_threads(model, 2);
-  const char *code = (*env)->GetStringUTFChars(env, language, NULL);
-  tinyasr_file *file = NULL;
-  if (code) {
-    file = tinyasr_file_new(model, DATA(pcm), SIZE(pcm) / sizeof(float), code, 0);
-    (*env)->ReleaseStringUTFChars(env, language, code);
-  }
-  jboolean ok = file != NULL;
-  const char *words;
-  while (ok && (words = tinyasr_file_next(file))) {
-    size_t length = strlen(words);
-    jbyteArray bytes = (*env)->NewByteArray(env, length);
-    if (!bytes) {
-      ok = JNI_FALSE;
-      break;
+JNIEXPORT jlong JNICALL JNI(create)(JNIEnv *env, jobject self, jobject model, jobject vad, jstring language) {
+  if (SIZE(model) <= 0 || SIZE(vad) <= 0) return 0;
+  stream *s = calloc(1, sizeof(*s));
+  if (!s) return 0;
+  if (!language) {
+    s->lid = signal_detector_new(DATA(model), SIZE(model), DATA(vad), SIZE(vad));
+  } else {
+    s->models = tinyasr_load(DATA(model), SIZE(model), DATA(vad), SIZE(vad), NULL, 0);
+    if (s->models) {
+      tinyasr_set_threads(s->models, 2);
+      const char *code = (*env)->GetStringUTFChars(env, language, NULL);
+      if (code) {
+        s->file = tinyasr_file_new(s->models, NULL, 0, code, 0);
+        (*env)->ReleaseStringUTFChars(env, language, code);
+      }
     }
-    (*env)->SetByteArrayRegion(env, bytes, 0, length, (const jbyte *) words);
-    ok = (*env)->CallBooleanMethod(env, self, onWords, bytes, tinyasr_file_progress(file));
-    (*env)->DeleteLocalRef(env, bytes);
-    if ((*env)->ExceptionCheck(env)) break;
   }
-  tinyasr_file_free(file);
-  tinyasr_free(model);
-  return ok;
+  if (s->lid || s->file) return (jlong)(intptr_t)s;
+  release(s);
+  return 0;
+}
+
+// A null buffer is the only end-of-input marker. Kotlin closes the handle
+// synchronously on this same thread, including after cancellation or error.
+JNIEXPORT jbyteArray JNICALL JNI(feed)(JNIEnv *env, jobject self, jlong handle, jobject pcm, jint count) {
+  stream *s = (stream *)(intptr_t)handle;
+  if (!s || count < 0 || count > 16000 || (pcm ? SIZE(pcm) < count * 4 : count != 0)) return NULL;
+  const float *input = pcm ? DATA(pcm) : NULL;
+  if (pcm && !input) return NULL;
+  const char *out = s->lid ? signal_detector_push(s->lid, input, count, !pcm)
+                           : signal_file_push(s->file, input, count, !pcm);
+  if (!out) return NULL;
+  size_t length = strlen(out);
+  if (length > INT32_MAX) return NULL;
+  jbyteArray bytes = (*env)->NewByteArray(env, (jsize)length);
+  if (bytes && length) (*env)->SetByteArrayRegion(env, bytes, 0, (jsize)length, (const jbyte *)out);
+  return bytes;
+}
+
+JNIEXPORT void JNICALL JNI(destroy)(JNIEnv *env, jobject self, jlong handle) {
+  release((stream *)(intptr_t)handle);
 }

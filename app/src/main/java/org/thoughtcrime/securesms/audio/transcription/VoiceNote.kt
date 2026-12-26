@@ -48,12 +48,12 @@ internal data class VoiceNote(
   }
 
   fun transcriber(directory: File): VoiceNoteTranscriber {
-    return VoiceNoteTranscriber(directory, ::isCurrent) { job ->
+    return VoiceNoteTranscriber(directory, ::isCurrent) { sink ->
       val data = SignalDatabase.attachments.mediaDataSourceFor(attachmentId, allowReadingFromTempFile = false)
         ?: throw VoiceNoteTranscriber.Gone()
       AudioWaveFormGenerator.decode(MediaDataSourceMediaInput(data)) { duration, format ->
-        VoiceNotePcm(duration, format, job)
-      }.samples()
+        sink.begin(duration, format)
+      }
     }
   }
 

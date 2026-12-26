@@ -5,37 +5,57 @@
 package org.thoughtcrime.securesms.audio.transcription
 
 import androidx.annotation.Keep
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import java.io.Closeable
 import java.nio.ByteBuffer
 
-/** A single local inference. All buffers are direct, with capacity equal to the payload size. */
+/**
+ * One synchronous detector or recognizer, owned by a single decode pass.
+ * Cancellation never frees a handle out from under a native call.
+ */
 @Keep
-internal class TinyAsr(private val progress: (Int) -> Boolean) {
-  private val text = StringBuilder()
+internal class TinyAsr(model: ByteBuffer, vad: ByteBuffer, language: String?) : Closeable {
+  companion object {
+    // Bound the final UTF-16 text to 512 KiB before TextView layout.
+    private const val MAX_TEXT_CHARS = 256 * 1024
 
-  init {
-    System.loadLibrary("signal_tinyasr")
-  }
-
-  external fun detect(lid: ByteBuffer, vad: ByteBuffer, pcm: ByteBuffer): String?
-
-  private external fun recognize(pack: ByteBuffer, vad: ByteBuffer, pcm: ByteBuffer, language: String): Boolean
-
-  private fun onWords(bytes: ByteArray, fraction: Float): Boolean {
-    if (!progress((fraction * 100).toInt())) return false
-    for (element in Json.parseToJsonElement(bytes.decodeToString()).jsonArray) {
-      val word = element.jsonObject
-      if (text.isNotEmpty() && word["join"]?.jsonPrimitive?.content != "true") text.append(' ')
-      text.append(word.getValue("text").jsonPrimitive.content)
+    init {
+      System.loadLibrary("signal_tinyasr")
     }
-    return true
   }
 
-  fun transcribe(pack: ByteBuffer, vad: ByteBuffer, pcm: ByteBuffer, language: String): String {
-    check(recognize(pack, vad, pcm, language))
+  class OutputTooLarge : Exception()
+
+  private val detecting = language == null
+  private val text = StringBuilder()
+  private var handle = create(model, vad, language).also { check(it != 0L) }
+
+  private external fun create(model: ByteBuffer, vad: ByteBuffer, language: String?): Long
+  private external fun feed(handle: Long, pcm: ByteBuffer?, samples: Int): ByteArray?
+  private external fun destroy(handle: Long)
+
+  /** True when TinyLID has enough speech to decide without reading the rest of the file. */
+  fun push(pcm: ByteBuffer): Boolean {
+    require(pcm.isDirect && pcm.position() == 0 && pcm.remaining() % Float.SIZE_BYTES == 0)
+    accept(pcm)
+    return detecting && text.isNotEmpty()
+  }
+
+  private fun accept(pcm: ByteBuffer?) {
+    val bytes = checkNotNull(feed(handle, pcm, (pcm?.remaining() ?: 0) / Float.SIZE_BYTES))
+    if (bytes.isEmpty()) return
+    val part = bytes.decodeToString()
+    if (part.length > MAX_TEXT_CHARS - text.length) throw OutputTooLarge()
+    text.append(part)
+  }
+
+  fun finish(): String {
+    if (!detecting || text.isEmpty()) accept(null)
     return text.toString().trim()
+  }
+
+  override fun close() {
+    destroy(handle)
+    handle = 0
+    text.clear()
   }
 }

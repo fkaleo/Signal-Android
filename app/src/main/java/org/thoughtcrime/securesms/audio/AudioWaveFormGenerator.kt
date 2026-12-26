@@ -55,6 +55,8 @@ object AudioWaveFormGenerator {
   internal interface PcmSink {
     var pcmFormat: PcmFormat
     fun accumulate(buffer: ByteBuffer, info: MediaCodec.BufferInfo)
+    val complete: Boolean get() = false
+    fun checkActive() = Unit
     fun onTimeout() = Unit
   }
 
@@ -129,6 +131,7 @@ object AudioWaveFormGenerator {
         var fedInput = false
 
         while (!inputEOSQueued) {
+          accumulator.checkActive()
           val inputBufferIndex = codec.dequeueInputBuffer(0)
           if (inputBufferIndex < 0) {
             break
@@ -156,20 +159,21 @@ object AudioWaveFormGenerator {
         var gotOutput = false
         var outputBufferIndex: Int
         do {
+          accumulator.checkActive()
           // Only block when the decoder has nothing new to chew on, otherwise poll so input keeps flowing
           outputBufferIndex = codec.dequeueOutputBuffer(info, if (gotOutput || fedInput) 0 else TIMEOUT_US)
 
           if (outputBufferIndex >= 0) {
             gotOutput = true
 
-            if (info.size > 0) {
-              val buffer = codec.getOutputBuffer(outputBufferIndex)
-              if (buffer != null) {
-                accumulator.accumulate(buffer, info)
+            try {
+              if (info.size > 0) {
+                codec.getOutputBuffer(outputBufferIndex)?.let { accumulator.accumulate(it, info) }
               }
+            } finally {
+              codec.releaseOutputBuffer(outputBufferIndex, false)
             }
-
-            codec.releaseOutputBuffer(outputBufferIndex, false)
+            if (accumulator.complete) return accumulator
 
             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
               sawOutputEOS = true

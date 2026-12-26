@@ -3,7 +3,7 @@
     <string name="VoiceNoteTranscript__transcribe">Transcribe</string>
     <string name="VoiceNoteTranscript__hide">Hide transcript</string>
     <string name="VoiceNoteTranscript__checking">Checking models on this device…</string>
-    <string name="VoiceNoteTranscript__detecting">Detecting language…</string>
+    <string name="VoiceNoteTranscript__detecting">Detecting language… %1$d%%</string>
     <string name="VoiceNoteTranscript__progress">Transcribing… %1$d%%</string>
     <string name="VoiceNoteTranscript__size">%1$s MB</string>
     <string name="VoiceNoteTranscript__speech">speech detection</string>
@@ -23,7 +23,7 @@
     <string name="VoiceNoteTranscript__network">Couldn’t download the model. Check your connection and available storage.</string>
     <string name="VoiceNoteTranscript__no_speech">No speech detected.</string>
     <string name="VoiceNoteTranscript__unsupported">Couldn’t identify a supported language.</string>
-    <string name="VoiceNoteTranscript__too_long">Only voice notes up to 5 minutes can be transcribed.</string>
+    <string name="VoiceNoteTranscript__too_large">The transcript is too large to display.</string>
     <string name="VoiceNoteTranscript__close">Close</string>
     <string name="VoiceNoteTranscript__retry">Retry</string>
 </resources>

@@ -1,0 +1,61 @@
+--- a/src/file.rs
++++ b/src/file.rs
+@@ -151,3 +151,49 @@
+ impl Transcription<'_> {
++    /// Signal's incremental input for the file recognizer (no tinypar).
++    /// Only final text is consumed. Word timestamps are relative to this window.
++    /// Never treat a pipe boundary as the end of a sentence or recording.
++    pub fn push_pcm(&mut self, samples: &[f32], last: bool) -> Vec<Word> {
++        assert!(self.m.para.is_none());
++        let frame = FR as usize;
++        self.audio.extend_from_slice(samples);
++        if last {
++            self.audio.resize(self.audio.len().div_ceil(frame) * frame, 0.0);
++        }
++        self.frames = self.audio.len() / frame;
++        let mut out = Vec::new();
++        let m = self.m;
++        while let Some(words) = m.with_threads(|| self.next_piece(last)) {
++            out.extend(words);
++        }
++
++        // Drop committed audio except native left context. Preserve the VAD
++        // state and its incomplete 512-sample chunk across all input calls.
++        let drop = self.open0.saturating_sub(self.ctx).min(self.vad_done / frame);
++        self.audio.drain(..drop * frame);
++        self.vf.drain(..drop);
++        self.open0 -= drop;
++        self.frames -= drop;
++        self.vad_done -= drop * frame;
++        self.last_end = (self.last_end - (drop * frame) as f64 / SR as f64).max(0.0);
++
++        // speech_from may have heard arbitrarily long leading silence.
++        // compress only needs its edges. Keep a second after any left
++        // context and the entire 30 s end-of-turn window before speech.
++        let first = (self.open0..self.vf.len()).find(|&i| self.vf[i]).unwrap_or(self.vf.len());
++        let start = self.open0 + (SR / FR) as usize;
++        let end = first.saturating_sub((30 * SR / FR) as usize);
++        if start < end {
++            self.audio.drain(start * frame..end * frame);
++            self.vf.drain(start..end);
++            self.frames -= end - start;
++            self.vad_done -= (end - start) * frame;
++        }
++        out
++    }
++
+     fn next_here(&mut self) -> Option<Vec<Word>> {
++        self.next_piece(true)
++    }
++
++    fn next_piece(&mut self, last_input: bool) -> Option<Vec<Word>> {
+         let n = self.frames;
+@@ -164,3 +210,7 @@
+             // its flags, the 0.24 s looked into after it, and some for the words' times (see `out`)
+-            self.heard_to(cap_end + 6 + (SR / FR) as usize);
++            let lookahead = cap_end + 6 + (SR / FR) as usize;
++            if !last_input && n < lookahead {
++                return None;
++            }
++            self.heard_to(lookahead);
+             let (mut b, mut quiet, mut eou) = (first, 0, false);

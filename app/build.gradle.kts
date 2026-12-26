@@ -65,7 +65,7 @@ val benchmarkBackupFile: String? = localProperties?.getProperty("benchmark.backu
 val localVoiceNotes = providers.gradleProperty("localVoiceNotes").isPresent
 if (localVoiceNotes) {
   val buildTinyAsr = tasks.register<Exec>("buildTinyAsr") {
-    inputs.files("tinyasr/bridge.c", "tinyasr/build.sh")
+    inputs.files("tinyasr/bridge.c", "tinyasr/build.sh", "tinyasr/stream.rs", "tinyasr/tinyasr-stream.patch")
     outputs.file(layout.buildDirectory.file("tinyasr/jniLibs/arm64-v8a/libsignal_tinyasr.so"))
     outputs.file(layout.buildDirectory.file("tinyasr/assets/tinyasr-GPL-3.0.txt"))
     commandLine("bash", "tinyasr/build.sh")

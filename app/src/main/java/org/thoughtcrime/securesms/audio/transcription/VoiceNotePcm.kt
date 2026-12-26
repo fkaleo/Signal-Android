@@ -9,34 +9,47 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import org.thoughtcrime.securesms.audio.AudioWaveFormGenerator.PcmFormat
 import org.thoughtcrime.securesms.audio.AudioWaveFormGenerator.PcmSink
+import java.io.Closeable
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
 
-/** Downmix and integrate PCM frames over each 16 kHz sample period, including across codec buffers. */
-internal class VoiceNotePcm(durationUs: Long, override var pcmFormat: PcmFormat, private val job: Job) : PcmSink {
+/** Downmix and resample into a reusable half-second block. Codec boundaries never reset the phase. */
+internal class VoiceNotePcm(
+  private val job: Job,
+  private val consume: (ByteBuffer, Int) -> Boolean
+) : PcmSink, Closeable {
   companion object {
     private const val RATE = 16000
-    private const val MAX_SECONDS = 300
+    private const val STALL_NANOS = 10_000_000_000L
   }
 
-  class TooLong : Exception()
+  override lateinit var pcmFormat: PcmFormat
+  override var complete = false
+    private set
 
-  private val audio: ByteBuffer
+  private val audio = ByteBuffer.allocateDirect(RATE / 2 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+  private var durationUs = 0L
+  private var sent = 0L
   private var phase = 0
   private var sum = 0f
+  private var lastOutput = System.nanoTime()
 
-  init {
-    if (durationUs > MAX_SECONDS * 1_000_000L) throw TooLong()
+  fun begin(durationUs: Long, format: PcmFormat): VoiceNotePcm {
     require(durationUs > 0)
-    val seconds = minOf(durationUs / 1_000_000L + 2, MAX_SECONDS.toLong())
-    audio = ByteBuffer.allocateDirect(seconds.toInt() * RATE * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+    this.durationUs = durationUs
+    pcmFormat = format
+    lastOutput = System.nanoTime()
+    return this
   }
 
-  override fun onTimeout() {
-    throw IOException("Audio decoder stalled")
+  override fun checkActive() {
+    job.ensureActive()
+    if (System.nanoTime() - lastOutput >= STALL_NANOS) onTimeout()
   }
+
+  override fun onTimeout(): Nothing = throw IOException("Audio decoder stalled")
 
   override fun accumulate(buffer: ByteBuffer, info: MediaCodec.BufferInfo) {
     val data = buffer.duplicate().order(ByteOrder.nativeOrder())
@@ -48,29 +61,44 @@ internal class VoiceNotePcm(durationUs: Long, override var pcmFormat: PcmFormat,
   fun append(input: ShortBuffer) {
     job.ensureActive()
     val (rate, channels) = pcmFormat
-    require(rate in 8000..192000 && channels in 1..8)
+    require(rate in 8000..192000 && channels in 1..32 && input.remaining() % channels == 0)
     if (phase >= rate) throw IOException("Audio sample rate changed")
-    while (input.remaining() >= channels) {
+    if (!input.hasRemaining()) return
+    while (input.hasRemaining() && !complete) {
       var frame = 0
       repeat(channels) { frame += input.get() }
       var remaining = RATE
-      while (remaining > 0) {
+      while (remaining > 0 && !complete) {
         val weight = minOf(remaining, rate - phase)
         sum += frame.toFloat() * weight
         phase += weight
         remaining -= weight
         if (phase == rate) {
-          if (!audio.hasRemaining()) throw TooLong()
           audio.putFloat(sum / (32768f * channels * rate))
           phase = 0
           sum = 0f
+          if (!audio.hasRemaining()) flush()
         }
       }
     }
+    // Inference can take longer than the decoder timeout on a slow device.
+    lastOutput = System.nanoTime()
   }
 
-  fun samples(): ByteBuffer {
+  fun flush() {
+    job.ensureActive()
+    if (audio.position() == 0 || complete) return
     audio.flip()
-    return audio.slice().order(ByteOrder.nativeOrder())
+    sent += audio.remaining() / Float.SIZE_BYTES
+    val percent = (sent * 100_000_000.0 / RATE / durationUs).toInt().coerceIn(0, 99)
+    complete = consume(audio, percent)
+    job.ensureActive()
+    audio.clear()
+  }
+
+  override fun close() {
+    audio.clear()
+    while (audio.hasRemaining()) audio.putFloat(0f)
+    sum = 0f
   }
 }

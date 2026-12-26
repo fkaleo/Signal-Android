@@ -14,7 +14,7 @@ official account type. Leave contacts access off and use a test conversation.
 
 Use JDK 21, the project SDK (platform 37.0, build tools 36.0.0), NDK
 28.0.13004108 and a Rust toolchain with the aarch64-linux-android target.
-Set ANDROID_HOME and JAVA_HOME first. The build uses Bash, curl, tar and shasum.
+Set ANDROID_HOME and JAVA_HOME first. The build uses Bash, curl, tar, patch and shasum.
 
 ```sh
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
@@ -38,11 +38,23 @@ cached, repeat in airplane mode. Clearing the app cache removes the models.
 Detection can be wrong, especially for very short or multilingual speech.
 
 Inference uses the encrypted attachment reader and Signal’s waveform decoder.
-Only one inference runs at a time. Notes over five minutes are rejected to
-bound memory use. No audio or transcript is sent to the model host. Text
-lives in the expanded row and is discarded on collapse, detach, replacement,
-deletion or expiry. No message, receipt, sync or backup fields are added.
+Only one inference runs at a time. The first pass collects up to 30 seconds
+of speech with Silero VAD for language identification. The second reopens
+the attachment and feeds half-second blocks to the file recognizer. Neither
+pass writes decoded audio to disk. The inline result is limited to 262,144
+UTF-16 code units to bound text layout. No audio or transcript is sent to
+the model host. Text lives in the expanded row and is discarded on collapse,
+detach, replacement, deletion or expiry. No message, receipt, sync or backup
+fields are added.
 The experimental internal V2 media renderer is outside this draft.
+
+TinyASR 0.1.0's live Session retains audio during long stretches of silence.
+The [patch](tinyasr-stream.patch) lets its file engine consume incremental
+input while keeping the native VAD state, sentence boundaries, overlap and
+word joins. It drops committed audio outside the left context and removes
+only the middle of long silent runs. Timestamps are relative to the retained
+window and are not used. [The adapter](stream.rs) also collects the same
+padded speech ranges as TinyLID without storing entire turns.
 
 ## Tests
 
@@ -50,6 +62,20 @@ The experimental internal V2 media renderer is outside this draft.
 ./gradlew -PlocalVoiceNotes :Signal-Android:testPlayProdDebugUnitTest \
   --tests 'org.thoughtcrime.securesms.audio.transcription.*' \
   --tests 'org.thoughtcrime.securesms.audio.AudioWaveFormGeneratorTest'
+```
+
+To compare native streaming with file mode, set `VAD_MODEL`, `LID_MODEL`
+and `ASR_MODEL` to the paths of the uncompressed local models. Set
+`ASR_LANGUAGE` to a language code in the pack and `PUBLIC_PCM` to a short
+public sample in that language (mono, 16 kHz, signed little-endian PCM16).
+After building the patched crate, run from the repository root with absolute
+fixture paths. The test covers 330 seconds of silence, late speech and
+repeated speech across unaligned input boundaries.
+
+```sh
+cargo test --offline --locked --release --lib --features c-api \
+  --manifest-path app/build/tinyasr/tinyasr-0.1.0/Cargo.toml \
+  incremental_file_matches_original -- --ignored
 ```
 
 For the UI test use a disposable arm64 emulator with no real accounts or

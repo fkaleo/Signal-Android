@@ -5,7 +5,6 @@
 package org.thoughtcrime.securesms.audio.transcription
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
@@ -13,13 +12,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.nio.ByteBuffer
 
 internal sealed interface TranscriptionProgress {
   data class Downloading(val model: SpeechModel, val bytes: Long, val total: Long) : TranscriptionProgress {
     val percent get() = (100 * bytes / total).toInt()
   }
-  data object Detecting : TranscriptionProgress
+  data class Detecting(val percent: Int) : TranscriptionProgress
   data class Transcribing(val percent: Int) : TranscriptionProgress
 }
 
@@ -27,7 +25,7 @@ internal sealed interface TranscriptionProgress {
 internal class VoiceNoteTranscriber(
   private val directory: File,
   private val valid: () -> Boolean,
-  private val decode: (Job) -> ByteBuffer
+  private val decode: (VoiceNotePcm) -> Unit
 ) {
   companion object {
     private val mutex = Mutex()
@@ -58,30 +56,48 @@ internal class VoiceNoteTranscriber(
       checkCurrent()
       prepare(listOf(SpeechModel.vad, SpeechModel.detector))
       checkCurrent()
-      progress(TranscriptionProgress.Detecting)
-      val pcm = decode(job)
-      try {
-        val engine = TinyAsr { percent ->
-          progress(TranscriptionProgress.Transcribing(percent))
-          job.isActive
+      val vad = store.read(SpeechModel.vad)
+
+      // Reopen the protected source for recognition. The first pass can stop
+      // after 30 seconds of speech, even if that speech starts late in the note.
+      fun pass(model: SpeechModel, language: String?): String {
+        fun report(percent: Int) {
+          progress(if (language == null) TranscriptionProgress.Detecting(percent) else TranscriptionProgress.Transcribing(percent))
         }
-        val vad = store.read(SpeechModel.vad)
-        val language = checkNotNull(engine.detect(store.read(SpeechModel.detector), vad, pcm))
-        if (language.isEmpty() || language == "nospeech") throw NoSpeech()
-        val pack = SpeechModel.forLanguage(language, store::installed) ?: throw Unsupported()
+        val weights = store.read(model)
         checkCurrent()
-        prepare(listOf(pack), language)
-        checkCurrent()
-        val model = store.read(pack)
-        progress(TranscriptionProgress.Transcribing(0))
-        val text = engine.transcribe(model, vad, pcm, language)
-        checkCurrent()
-        if (text.isBlank()) throw NoSpeech()
-        text
-      } finally {
-        pcm.clear()
-        while (pcm.hasRemaining()) pcm.putFloat(0f)
+        report(0)
+        return TinyAsr(weights, vad, language).use { engine ->
+          var lastCheck = System.nanoTime()
+          VoiceNotePcm(job) { pcm, percent ->
+            if (System.nanoTime() - lastCheck >= 1_000_000_000L) {
+              checkCurrent()
+              lastCheck = System.nanoTime()
+            }
+            val complete = engine.push(pcm)
+            job.ensureActive()
+            report(percent)
+            complete
+          }.use { sink ->
+            decode(sink)
+            sink.flush()
+          }
+          checkCurrent()
+          val result = engine.finish()
+          checkCurrent()
+          result
+        }
       }
+
+      val language = pass(SpeechModel.detector, null)
+      if (language.isEmpty() || language == "nospeech") throw NoSpeech()
+      val pack = SpeechModel.forLanguage(language, store::installed) ?: throw Unsupported()
+      prepare(listOf(pack), language)
+      checkCurrent()
+      val text = pass(pack, language)
+      if (text.isBlank()) throw NoSpeech()
+      progress(TranscriptionProgress.Transcribing(100))
+      text
     }
   }
 }

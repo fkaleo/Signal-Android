@@ -13,6 +13,10 @@ fi
 echo "535bb570b41437c9e33f180bcd2a36182c0c6a312b115cfb6cdaa7f48ab85a22  $crate" | shasum -a 256 -c -
 tar -xzf "$crate" -C "$out"
 src="$out/tinyasr-0.1.0"
+# Apply to the freshly unpacked, checksum-pinned crate only.
+patch -s -d "$src" -p1 < tinyasr-stream.patch
+cp stream.rs "$src/src/signal_stream.rs"
+printf '\n#[path = "signal_stream.rs"] mod signal_stream;\n' >> "$src/src/ffi.rs"
 cp "$src/LICENSE" "$out/assets/tinyasr-GPL-3.0.txt"
 args=(--manifest-path "$src/Cargo.toml" --locked --offline --release --features c-api)
 if [[ "${1:-}" == host ]]; then

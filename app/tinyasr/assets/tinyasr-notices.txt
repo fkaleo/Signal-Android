@@ -2,6 +2,7 @@ TinyASR 0.1.0 and TinyLID
 https://crates.io/crates/tinyasr/0.1.0
 https://github.com/dkaraush/tinyasr
 GNU GPL version 3 or later (see tinyasr-GPL-3.0.txt).
+Modified 2026-12-26 for incremental file input and bounded speech detection.
 
 Telegram Messenger TinyASR models and source checkpoints (downloaded separately)
 https://huggingface.co/TelegramMessenger/TinyASR/tree/7a22af6ecb5b28aab96afb92be6b528b079a4d7d

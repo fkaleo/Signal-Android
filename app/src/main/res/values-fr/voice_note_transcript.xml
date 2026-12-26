@@ -3,7 +3,7 @@
     <string name="VoiceNoteTranscript__transcribe">Transcrire</string>
     <string name="VoiceNoteTranscript__hide">Masquer le texte</string>
     <string name="VoiceNoteTranscript__checking">Vérification des modèles sur cet appareil…</string>
-    <string name="VoiceNoteTranscript__detecting">Détection de la langue…</string>
+    <string name="VoiceNoteTranscript__detecting">Détection de la langue… %1$d %%</string>
     <string name="VoiceNoteTranscript__progress">Transcription… %1$d %%</string>
     <string name="VoiceNoteTranscript__size">%1$s Mo</string>
     <string name="VoiceNoteTranscript__speech">détection de la parole</string>
@@ -25,5 +25,5 @@
     <string name="VoiceNoteTranscript__unsupported">La langue détectée n’est pas prise en charge.</string>
     <string name="VoiceNoteTranscript__close">Fermer</string>
     <string name="VoiceNoteTranscript__retry">Réessayer</string>
-    <string name="VoiceNoteTranscript__too_long">Seules les notes vocales de cinq minutes ou moins peuvent être transcrites.</string>
+    <string name="VoiceNoteTranscript__too_large">La transcription est trop longue pour être affichée.</string>
 </resources>

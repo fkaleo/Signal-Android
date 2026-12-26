@@ -142,7 +142,7 @@ internal class TranscriptController(
         when (e) {
           is VoiceNoteTranscriber.Gone -> remove()
           is VoiceNoteTranscriber.NeedsDownload -> prompt(source, e)
-          is VoiceNotePcm.TooLong -> failure(R.string.VoiceNoteTranscript__too_long, retry = false)
+          is TinyAsr.OutputTooLarge -> failure(R.string.VoiceNoteTranscript__too_large, retry = false)
           is VoiceNoteTranscriber.DownloadFailed -> failure(R.string.VoiceNoteTranscript__network)
           is VoiceNoteTranscriber.NoSpeech -> failure(R.string.VoiceNoteTranscript__no_speech, retry = false)
           is VoiceNoteTranscriber.Unsupported -> failure(R.string.VoiceNoteTranscript__unsupported, retry = false)
@@ -159,7 +159,7 @@ internal class TranscriptController(
         binding.transcriptProgress.progress = step.percent
         binding.transcriptDetails.text = downloadText.downloading(step)
       }
-      TranscriptionProgress.Detecting -> binding.transcriptDetails.setText(R.string.VoiceNoteTranscript__detecting)
+      is TranscriptionProgress.Detecting -> binding.transcriptDetails.text = context.getString(R.string.VoiceNoteTranscript__detecting, step.percent)
       is TranscriptionProgress.Transcribing -> binding.transcriptDetails.text = context.getString(R.string.VoiceNoteTranscript__progress, step.percent)
     }
   }
