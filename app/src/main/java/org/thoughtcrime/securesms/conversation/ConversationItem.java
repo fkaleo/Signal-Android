@@ -460,7 +460,7 @@ public final class ConversationItem extends RelativeLayout implements BindableCo
                               !messageRecord.isViewOnce() &&
                               !messageRecord.isRemoteDelete();
       if (canTranscribe && transcript == null && audioViewStub.resolved()) {
-        transcript = new VoiceNoteTranscript(audioViewStub.get().findViewById(R.id.voice_note_transcript_stub));
+        transcript = new VoiceNoteTranscript(audioViewStub.get());
       }
       if (transcript != null) {
         transcript.bind(canTranscribe ? messageRecord : null, bodyText.getCurrentTextColor());

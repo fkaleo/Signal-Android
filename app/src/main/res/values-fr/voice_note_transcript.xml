@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="VoiceNoteTranscript__transcribe">Transcrire</string>
+    <string name="VoiceNoteTranscript__hide">Masquer le texte</string>
+    <string name="VoiceNoteTranscript__checking">Vérification des modèles sur cet appareil…</string>
+    <string name="VoiceNoteTranscript__detecting">Détection de la langue…</string>
+    <string name="VoiceNoteTranscript__progress">Transcription… %1$d %%</string>
+    <string name="VoiceNoteTranscript__size">%1$s Mo</string>
+    <string name="VoiceNoteTranscript__speech">détection de la parole</string>
+    <string name="VoiceNoteTranscript__language">détection de la langue</string>
+    <string name="VoiceNoteTranscript__detectors">détection de la parole et de la langue</string>
+    <string name="VoiceNoteTranscript__pair">%1$s et %2$s</string>
+    <string name="VoiceNoteTranscript__list">%1$s et %2$s</string>
+    <string name="VoiceNoteTranscript__pack">modèle %1$s</string>
+    <string name="VoiceNoteTranscript__detected">Langue détectée · %1$s\n%2$s</string>
+    <string name="VoiceNoteTranscript__consent">Télécharger %1$s depuis Hugging Face (%2$s) ? Transcription locale, sans envoi de l’audio ni du texte.</string>
+    <string name="VoiceNoteTranscript__privacy">Ce que voit Hugging Face</string>
+    <string name="VoiceNoteTranscript__expanded">Détails affichés</string>
+    <string name="VoiceNoteTranscript__collapsed">Détails masqués</string>
+    <string name="VoiceNoteTranscript__disclosure">Hugging Face et son réseau de diffusion (CDN) peuvent voir votre adresse IP, les fichiers demandés et l’heure des requêtes. Le nom du modèle peut donner une indication sur la langue.</string>
+    <string name="VoiceNoteTranscript__downloading">Téléchargement · %1$s\n%2$s sur %3$s · %4$d %%</string>
+    <string name="VoiceNoteTranscript__failed">Transcription impossible.</string>
+    <string name="VoiceNoteTranscript__network">Téléchargement impossible. Vérifiez votre connexion et votre espace libre.</string>
+    <string name="VoiceNoteTranscript__no_speech">Aucune parole détectée.</string>
+    <string name="VoiceNoteTranscript__unsupported">La langue détectée n’est pas prise en charge.</string>
+    <string name="VoiceNoteTranscript__close">Fermer</string>
+    <string name="VoiceNoteTranscript__retry">Réessayer</string>
+    <string name="VoiceNoteTranscript__too_long">Seules les notes vocales de cinq minutes ou moins peuvent être transcrites.</string>
+</resources>

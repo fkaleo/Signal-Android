@@ -15,6 +15,14 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 
+internal sealed interface TranscriptionProgress {
+  data class Downloading(val model: SpeechModel, val bytes: Long, val total: Long) : TranscriptionProgress {
+    val percent get() = (100 * bytes / total).toInt()
+  }
+  data object Detecting : TranscriptionProgress
+  data class Transcribing(val percent: Int) : TranscriptionProgress
+}
+
 /** Serialize model loads and inference. Consent is scoped to specific missing files and a single tap. */
 internal class VoiceNoteTranscriber(
   private val directory: File,
@@ -31,7 +39,7 @@ internal class VoiceNoteTranscriber(
   class DownloadFailed : Exception()
   class NeedsDownload(val models: List<SpeechModel>, val language: String?) : Exception()
 
-  suspend fun run(approved: List<SpeechModel>, progress: (downloading: Boolean, percent: Int) -> Unit): String = withContext(Dispatchers.IO) {
+  suspend fun run(approved: List<SpeechModel>, progress: (TranscriptionProgress) -> Unit): String = withContext(Dispatchers.IO) {
     mutex.withLock {
       val job = coroutineContext.job
       val store = SpeechModels(directory, job)
@@ -44,24 +52,17 @@ internal class VoiceNoteTranscriber(
       fun prepare(models: List<SpeechModel>, language: String? = null) {
         val missing = models.filterNot(store::cached)
         if (!approved.containsAll(missing)) throw NeedsDownload(missing, language)
-        for (model in missing) {
-          checkCurrent()
-          try {
-            store.download(model) { progress(true, it) }
-          } catch (_: IOException) {
-            throw DownloadFailed()
-          }
-          progress(false, 0)
-        }
+        downloadMissing(missing, ::checkCurrent, store::download, progress)
       }
 
       checkCurrent()
       prepare(listOf(SpeechModel.vad, SpeechModel.detector))
       checkCurrent()
+      progress(TranscriptionProgress.Detecting)
       val pcm = decode(job)
       try {
         val engine = TinyAsr { percent ->
-          progress(false, percent)
+          progress(TranscriptionProgress.Transcribing(percent))
           job.isActive
         }
         val vad = store.read(SpeechModel.vad)
@@ -71,7 +72,9 @@ internal class VoiceNoteTranscriber(
         checkCurrent()
         prepare(listOf(pack), language)
         checkCurrent()
-        val text = engine.transcribe(store.read(pack), vad, pcm, language)
+        val model = store.read(pack)
+        progress(TranscriptionProgress.Transcribing(0))
+        val text = engine.transcribe(model, vad, pcm, language)
         checkCurrent()
         if (text.isBlank()) throw NoSpeech()
         text
@@ -80,5 +83,27 @@ internal class VoiceNoteTranscriber(
         while (pcm.hasRemaining()) pcm.putFloat(0f)
       }
     }
+  }
+}
+
+/** One byte counter per approval. Only a verified file contributes its final byte. */
+internal fun downloadMissing(
+  missing: List<SpeechModel>,
+  checkCurrent: () -> Unit,
+  download: (SpeechModel, (Long) -> Unit) -> Unit,
+  progress: (TranscriptionProgress.Downloading) -> Unit
+) {
+  val total = missing.sumOf { it.bytes }
+  var completed = 0L
+  for (model in missing) {
+    checkCurrent()
+    progress(TranscriptionProgress.Downloading(model, completed, total))
+    try {
+      download(model) { bytes -> progress(TranscriptionProgress.Downloading(model, completed + bytes, total)) }
+    } catch (_: IOException) {
+      throw VoiceNoteTranscriber.DownloadFailed()
+    }
+    completed += model.bytes
+    progress(TranscriptionProgress.Downloading(model, completed, total))
   }
 }

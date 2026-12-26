@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="VoiceNoteTranscript__transcribe">Transcribe</string>
+    <string name="VoiceNoteTranscript__hide">Hide transcript</string>
+    <string name="VoiceNoteTranscript__checking">Checking models on this device…</string>
+    <string name="VoiceNoteTranscript__detecting">Detecting language…</string>
+    <string name="VoiceNoteTranscript__progress">Transcribing… %1$d%%</string>
+    <string name="VoiceNoteTranscript__size">%1$s MB</string>
+    <string name="VoiceNoteTranscript__speech">speech detection</string>
+    <string name="VoiceNoteTranscript__language">language detection</string>
+    <string name="VoiceNoteTranscript__detectors">speech and language detection</string>
+    <string name="VoiceNoteTranscript__pair">%1$s and %2$s</string>
+    <string name="VoiceNoteTranscript__list">%1$s, and %2$s</string>
+    <string name="VoiceNoteTranscript__pack">%1$s language pack</string>
+    <string name="VoiceNoteTranscript__detected">Detected language · %1$s\n%2$s</string>
+    <string name="VoiceNoteTranscript__consent">Download %1$s from Hugging Face (%2$s)? Transcription runs locally without sending audio or text.</string>
+    <string name="VoiceNoteTranscript__privacy">What Hugging Face sees</string>
+    <string name="VoiceNoteTranscript__expanded">Expanded</string>
+    <string name="VoiceNoteTranscript__collapsed">Collapsed</string>
+    <string name="VoiceNoteTranscript__disclosure">Hugging Face and its content delivery network (CDN) can see your IP address, the files requested and when you request them. The pack name can suggest the language.</string>
+    <string name="VoiceNoteTranscript__downloading">Downloading · %1$s\n%2$s of %3$s · %4$d%%</string>
+    <string name="VoiceNoteTranscript__failed">Couldn’t transcribe this voice note.</string>
+    <string name="VoiceNoteTranscript__network">Couldn’t download the model. Check your connection and available storage.</string>
+    <string name="VoiceNoteTranscript__no_speech">No speech detected.</string>
+    <string name="VoiceNoteTranscript__unsupported">Couldn’t identify a supported language.</string>
+    <string name="VoiceNoteTranscript__too_long">Only voice notes up to 5 minutes can be transcribed.</string>
+    <string name="VoiceNoteTranscript__close">Close</string>
+    <string name="VoiceNoteTranscript__retry">Retry</string>
+</resources>

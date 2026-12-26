@@ -18,6 +18,8 @@ import java.util.zip.GZIPInputStream
 
 /** Pinned compressed files from TelegramMessenger/TinyASR. Only these paths can be requested. */
 internal class SpeechModel private constructor(val file: String, val bytes: Long, val sha256: String) {
+  val languages: List<String> = if (file.endsWith(".tzf.gz")) file.substringBefore('.').split('-') else emptyList()
+
   companion object {
     const val REVISION = "7a22af6ecb5b28aab96afb92be6b528b079a4d7d"
     val detector = SpeechModel("tinylid.bin.gz", 3877996, "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876")
@@ -64,7 +66,7 @@ internal class SpeechModel private constructor(val file: String, val bytes: Long
 
     fun forLanguage(code: String, installed: (SpeechModel) -> Boolean = { false }): SpeechModel? {
       val language = code.substringBefore('-')
-      val candidates = packs.filter { language in it.file.substringBefore('.').split('-') }
+      val candidates = packs.filter { language in it.languages }
       return candidates.firstOrNull(installed) ?: candidates.firstOrNull()
     }
   }
@@ -108,7 +110,7 @@ internal class SpeechModels(private val directory: File, private val job: Job) {
     return digest.digest().contentEquals(model.sha256.decodeHex().toByteArray())
   }
 
-  fun download(model: SpeechModel, progress: (Int) -> Unit) {
+  fun download(model: SpeechModel, progress: (Long) -> Unit) {
     job.ensureActive()
     directory.mkdirs()
     val request = Request.Builder()
@@ -130,10 +132,11 @@ internal class SpeechModels(private val directory: File, private val job: Job) {
             total += count
             if (total > model.bytes) throw IOException()
             output.write(buffer, 0, count)
-            progress((100 * total / model.bytes).toInt())
+            if (total < model.bytes) progress(total)
           }
         }
         if (!verified(temp, model)) throw IOException()
+        job.ensureActive()
         if (!temp.renameTo(File(directory, model.sha256))) throw IOException()
       }
     } finally {

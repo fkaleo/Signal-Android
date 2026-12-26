@@ -68,23 +68,28 @@ class VoiceNoteTranscriptTest {
         await {
           val recycler = activity.findViewById<RecyclerView>(R.id.conversation_item_recycler) ?: return@await false
           val item = recycler.children.filterIsInstance<ConversationItem>().firstOrNull { it.conversationMessage.messageRecord.id == id } ?: return@await false
-          val action = item.findViewById<Button>(R.id.transcript_action) ?: return@await false
+          val toggle = item.findViewById<View>(R.id.transcript_toggle) ?: return@await false
+          if (!toggle.isShown) return@await false
+          val action = item.findViewById<Button>(R.id.transcript_action)
           val text = item.findViewById<TextView>(R.id.transcript_details)
-          if (!action.isShown) return@await false
-          when (action.text) {
+          when (toggle.contentDescription) {
             activity.getString(R.string.VoiceNoteTranscript__transcribe) -> {
               check(!started && text.visibility == View.GONE)
               started = true
-              action.performClick()
+              toggle.performClick()
             }
-            activity.getString(R.string.TransferControlView__download) -> action.performClick()
-            activity.getString(R.string.VoiceNoteTranscript__retry) -> error("Transcription failed")
             activity.getString(R.string.VoiceNoteTranscript__hide) -> {
               check(text.isShown && text.text.contains("country", ignoreCase = true))
               check(item.findViewById<View>(R.id.play).isShown)
-              action.performClick()
+              toggle.performClick()
               check(text.text.isEmpty() && text.visibility == View.GONE)
               return@await true
+            }
+            else -> if (action.isShown) {
+              when (action.text) {
+                activity.getString(R.string.TransferControlView__download) -> action.performClick()
+                activity.getString(R.string.VoiceNoteTranscript__retry) -> error("Transcription failed")
+              }
             }
           }
           false
